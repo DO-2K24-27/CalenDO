@@ -1,22 +1,28 @@
 # CalenDO - Calendar Management System
 
-CalenDO is a complete calendar management system featuring a Go-based RESTful API backend and a React frontend with Kubernetes deployment capabilities.
+CalenDO is a calendar system that imports schedules ("plannings") from iCal sources and shows them in a React web app. It has a read-only Go REST API, an iCal importer that keeps the database in sync, an image generator that renders day views as PNG images, and a Helm chart for Kubernetes.
 
 ## Project Structure
 
-- **backend/**: Go API for event management
-- **frontend/**: React-based UI for the calendar application
-- **helm/**: Kubernetes deployment configuration using Helm charts
+- **backend/**: Go REST API (read-only) serving plannings and events from PostgreSQL
+- **frontend/**: React + TypeScript + Vite web app (PWA)
+- **ical-importer/**: Go CLI that imports and syncs iCal feeds into the database ([README](./ical-importer/README.md))
+- **image-generator/**: Python FastAPI service that renders day-view PNG images ([README](./image-generator/README.md))
+- **helm/**: Helm chart for Kubernetes deployment
+- **.github/workflows/ci.yml**: CI that builds and tests every component, pushes the Docker images and deploys
 
 ## Features
 
-- Create, read, update, and delete calendar events
-- Event details include summary, description, location, start time, and end time
-- User-friendly React frontend interface
-- RESTful API endpoints for event management
-- API documentation with Swagger/OpenAPI
-- Kubernetes deployment support with scalable configuration
-- Docker containerization for easy deployment
+- Several plannings (calendars) imported from iCal URLs or files, kept in sync on a schedule (an hourly CronJob in Kubernetes)
+- Recurring events (RRULE/EXDATE/RDATE), all-day events and events that span several days
+- Month, week and day views, with swipe navigation and a current-time cursor
+- Filtering by several plannings at once, plus event search
+- Countdown page (`/countdown`) to the next break between classes
+- Fullscreen display page (`/display`) for TV/kiosk screens; pressing F11 on the calendar switches to it automatically
+- Installable PWA with offline support and an API response cache
+- Day-view PNG images generated server-side (image-generator)
+- Read-only REST API documented with Swagger/OpenAPI
+- Docker images for every component and a Helm chart for Kubernetes
 
 ## Getting Started
 
@@ -25,7 +31,7 @@ CalenDO is a complete calendar management system featuring a Go-based RESTful AP
 You can quickly start the development environment using Docker Compose:
 
 ```bash
-# Start both the database and API
+# Start the whole stack: database, API, frontend and image generator
 docker-compose up -d
 
 # Or start just the database for local development
@@ -34,6 +40,17 @@ docker-compose up -d database
 
 - The API will be available at `http://localhost:8080`
 - The frontend will be available at `http://localhost:3000`
+- The image generator will be available at `http://localhost:8000`
+
+The database starts empty. To fill it, run `make seed` in `backend/` for sample data, or use the [iCal importer](./ical-importer/README.md) with real feeds (for example `./ical-importer sync sync-config.yaml`).
+
+> **Note:** the frontend calls the API through the relative path `/api`. In Kubernetes, the ingress routes `/api` to the backend. Locally, neither the frontend's nginx config nor the Vite dev server proxies `/api` right now, so the frontend at `:3000` (or `npm run dev`) cannot reach the API at `:8080` without a reverse proxy.
+
+### Frontend Routes
+
+- `/`: main calendar
+- `/countdown`: countdown to the next break
+- `/display`: fullscreen display page (see below)
 
 ### Fullscreen Display Page
 
@@ -46,16 +63,20 @@ The frontend exposes a chrome-less `/display` route meant for a TV/kiosk screen,
 
 Example (one-time setup, then bookmark the resulting bare `/display`): `http://localhost:3000/display?view=week&plannings=FISE1,FISA2&save=true`
 
+When the browser goes fullscreen on the main calendar (F11 or the Fullscreen API), the app switches to `/display` on its own. Leaving fullscreen takes it back to `/`.
+
 ### Accessing the API
 
-The following endpoints are available:
+The API is read-only. Data is written by the iCal importer (or by `make seed`). The following endpoints are available:
 
-- Health Check: `GET /api/health`
+- Health check: `GET /api/health`
+- List plannings: `GET /api/plannings`
+- Get the default planning: `GET /api/plannings/default`
+- Get a planning: `GET /api/plannings/{id}`
+- List a planning's events: `GET /api/plannings/{id}/events`
+- Get one event of a planning: `GET /api/plannings/{planningId}/events/{uid}`
 - List all events: `GET /api/events`
-- Create a new event: `POST /api/events`
-- Get a specific event: `GET /api/events/{uid}`
-- Update an event: `PUT /api/events/{uid}`
-- Delete an event: `DELETE /api/events/{uid}`
+- Get an event: `GET /api/events/{id}`
 
 ## API Documentation
 
@@ -81,7 +102,7 @@ The backend is written in Go. For detailed instructions on running and developin
 
 ### Prerequisites
 
-- Go 1.20 or higher
+- Go 1.23 or higher (the Docker image builds with Go 1.24)
 - PostgreSQL database (or use the provided Docker Compose configuration)
 
 ### Quick Commands
@@ -121,9 +142,41 @@ npm install
 # Start development server
 npm run dev
 
+# Lint
+npm run lint
+
 # Build for production
 npm run build
+
+# Preview the production build
+npm run preview
 ```
+
+## iCal Importer
+
+A Go CLI that imports events from iCal URLs or files into the database. It creates the plannings automatically and deletes events that were removed from the source. See the [iCal importer README](./ical-importer/README.md).
+
+```bash
+cd ical-importer
+go build -o ical-importer .
+
+# Import one feed
+./ical-importer import https://example.com/calendar.ics
+
+# Sync every calendar listed in a config file
+./ical-importer sync sync-config.yaml
+```
+
+In Kubernetes it runs as a CronJob (every hour by default), configured through `helm/values.yaml`.
+
+## Image Generator
+
+A Python FastAPI service that renders a planning's day view as a PNG image, using the frontend's theme. See the [image generator README](./image-generator/README.md).
+
+- `GET /day-view?date=YYYY-MM-DD&width=800&height=1000`: returns a PNG image
+- `GET /health`: health check
+
+It reads events from the API set in `BACKEND_URL`.
 
 ## Kubernetes Deployment
 
@@ -137,26 +190,32 @@ For deploying to Kubernetes, use the provided Helm chart:
 
 ### Key Deployment Steps
 
-   ```bash
-   # Build backend and frontend images
-   docker build -t calendoapi:latest ./backend
-   docker build -t calendofrontend:latest ./frontend
-   
-   # Deploy using Helm
-   helm install calendo ./helm --namespace <your-namespace> --create-namespace
-   ```
+```bash
+# Build the images
+docker build -t ghcr.io/do2024-2047/calendo-backend:latest ./backend
+docker build -t ghcr.io/do2024-2047/calendo-frontend:latest ./frontend
+docker build -t ghcr.io/do2024-2047/calendo-ical-importer:latest ./ical-importer
+docker build -t ghcr.io/do2024-2047/calendo-image-generator:latest ./image-generator
+
+# Deploy using Helm
+helm install calendo ./helm --namespace <your-namespace> --create-namespace
+```
+
+In practice, CI builds and pushes these images to GHCR (the repositories set in `helm/values.yaml`) and deploys the chart on push.
 
 The Helm chart includes:
 
-- Backend API deployment with health checks and autoscaling capabilities
-- Frontend UI deployment with Nginx serving the React application
-- PostgreSQL database
-- Proper ingress configuration with TLS
-
-## License
-
-[Add your license information here]
+- Backend API deployment with health checks and autoscaling
+- Frontend deployment with Nginx serving the React application
+- Image generator deployment, with its own ingress
+- iCal importer CronJob and its calendar configuration (ConfigMap)
+- PostgreSQL cluster managed by CloudNativePG (the CNPG operator must be installed on the cluster)
+- One ingress with TLS that routes `/api` to the backend and everything else to the frontend
 
 ## Contributing
 
-[Add contribution guidelines here]
+Contributions are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md) for how to report issues, run the checks and open a pull request.
+
+## License
+
+CalenDO is released under the [MIT License](./LICENSE).
