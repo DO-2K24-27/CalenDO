@@ -44,6 +44,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.23.x'
+          cache-dependency-path: backend/go.sum
 
       - name: Install dependencies
         working-directory: ./backend
@@ -72,6 +73,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.23.x'
+          cache-dependency-path: ical-importer/go.sum
 
       - name: Install dependencies
         working-directory: ./ical-importer
