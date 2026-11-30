@@ -146,6 +146,9 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+
       - name: Login to Container Registry
         uses: docker/login-action@v3
         with:
@@ -171,12 +174,12 @@ jobs:
             ${VERSION_TAG} \
             ./backend
 
-      # - name: Keyless signing of Backend Docker image
-      #   run: |
-      #     export COSIGN_EXPERIMENTAL=1
-      #     REPO_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-      #     cosign sign -y ghcr.io/${REPO_LOWER}/calendo-backend:${{ github.sha }}
-      #     cosign sign -y ghcr.io/${REPO_LOWER}/calendo-backend:latest
+      - name: Keyless signing of Backend Docker image
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE=ghcr.io/${REPO_LOWER}/calendo-backend
+          DIGEST=$(docker buildx imagetools inspect "${IMAGE}:${{ github.sha }}" --format '{{.Manifest.Digest}}')
+          cosign sign -y "${IMAGE}@${DIGEST}"
 
   docker-ical-importer:
     needs: [build-and-test-ical-importer, version]
@@ -191,6 +194,9 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
 
       - name: Login to Container Registry
         uses: docker/login-action@v3
@@ -217,12 +223,12 @@ jobs:
             ${VERSION_TAG} \
             ./ical-importer
 
-      # - name: Keyless signing of iCal Importer Docker image
-      #   run: |
-      #     export COSIGN_EXPERIMENTAL=1
-      #     REPO_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-      #     cosign sign -y ghcr.io/${REPO_LOWER}/calendo-ical-importer:${{ github.sha }}
-      #     cosign sign -y ghcr.io/${REPO_LOWER}/calendo-ical-importer:latest
+      - name: Keyless signing of iCal Importer Docker image
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE=ghcr.io/${REPO_LOWER}/calendo-ical-importer
+          DIGEST=$(docker buildx imagetools inspect "${IMAGE}:${{ github.sha }}" --format '{{.Manifest.Digest}}')
+          cosign sign -y "${IMAGE}@${DIGEST}"
 
   docker-frontend:
     needs: [build-and-test-frontend, version]
@@ -237,6 +243,9 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
 
       - name: Login to Container Registry
         uses: docker/login-action@v3
@@ -263,12 +272,12 @@ jobs:
             ${VERSION_TAG} \
             ./frontend
 
-      # - name: Keyless signing of Frontend Docker image
-      #   run: |
-      #     export COSIGN_EXPERIMENTAL=1
-      #     REPO_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-      #     cosign sign -y ghcr.io/${REPO_LOWER}/calendo-frontend:${{ github.sha }}
-      #     cosign sign -y ghcr.io/${REPO_LOWER}/calendo-frontend:latest
+      - name: Keyless signing of Frontend Docker image
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE=ghcr.io/${REPO_LOWER}/calendo-frontend
+          DIGEST=$(docker buildx imagetools inspect "${IMAGE}:${{ github.sha }}" --format '{{.Manifest.Digest}}')
+          cosign sign -y "${IMAGE}@${DIGEST}"
 
   docker-image-generator:
     needs: [build-and-test-image-generator, version]
@@ -283,6 +292,9 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
 
       - name: Login to Container Registry
         uses: docker/login-action@v3
@@ -309,12 +321,12 @@ jobs:
             ${VERSION_TAG} \
             ./image-generator
 
-      # - name: Keyless signing of Image Generator Docker image
-      #   run: |
-      #     export COSIGN_EXPERIMENTAL=1
-      #     REPO_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-      #     cosign sign -y ghcr.io/${REPO_LOWER}/calendo-image-generator:${{ github.sha }}
-      #     cosign sign -y ghcr.io/${REPO_LOWER}/calendo-image-generator:latest
+      - name: Keyless signing of Image Generator Docker image
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE=ghcr.io/${REPO_LOWER}/calendo-image-generator
+          DIGEST=$(docker buildx imagetools inspect "${IMAGE}:${{ github.sha }}" --format '{{.Manifest.Digest}}')
+          cosign sign -y "${IMAGE}@${DIGEST}"
 
   deploy:
     needs: [version, docker-backend, docker-frontend, docker-ical-importer, docker-image-generator]
