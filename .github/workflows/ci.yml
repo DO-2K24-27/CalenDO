@@ -4,6 +4,11 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      force_deploy:
+        description: "Ensure the app deploys"
+        type: boolean
+        default: false
 
 jobs:
 
@@ -312,8 +317,9 @@ jobs:
       #     cosign sign -y ghcr.io/${REPO_LOWER}/calendo-image-generator:latest
 
   deploy:
-    needs: [docker-backend, docker-frontend, docker-ical-importer, docker-image-generator]
-    if: always() && !cancelled() && !failure()
+    needs: [version, docker-backend, docker-frontend, docker-ical-importer, docker-image-generator]
+    # Deploy new versions only, unless forced from a manual run (redeploys the current version)
+    if: (needs.version.outputs.released == 'true' || inputs.force_deploy) && !cancelled() && !failure()
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
@@ -335,16 +341,16 @@ jobs:
           helm dependency build ./helm
           helm upgrade --install calendo ./helm \
             --set backend.image.repository=ghcr.io/${REPO_LOWER}/calendo-backend \
-            --set backend.image.tag=${{ github.sha }} \
+            --set backend.image.tag=${{ needs.version.outputs.version }} \
             --set backend.image.pullPolicy=IfNotPresent \
             --set frontend.image.repository=ghcr.io/${REPO_LOWER}/calendo-frontend \
-            --set frontend.image.tag=${{ github.sha }} \
+            --set frontend.image.tag=${{ needs.version.outputs.version }} \
             --set frontend.image.pullPolicy=IfNotPresent \
             --set icalImporter.image.repository=ghcr.io/${REPO_LOWER}/calendo-ical-importer \
-            --set icalImporter.image.tag=${{ github.sha }} \
+            --set icalImporter.image.tag=${{ needs.version.outputs.version }} \
             --set icalImporter.image.pullPolicy=IfNotPresent \
             --set imageGenerator.image.repository=ghcr.io/${REPO_LOWER}/calendo-image-generator \
-            --set imageGenerator.image.tag=${{ github.sha }} \
+            --set imageGenerator.image.tag=${{ needs.version.outputs.version }} \
             --set imageGenerator.image.pullPolicy=IfNotPresent \
             --set imageRegistry.username=${{ github.actor }} \
             --set imageRegistry.password=${{ secrets.GHCR_PAT }} \
