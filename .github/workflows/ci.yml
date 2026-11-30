@@ -7,6 +7,29 @@ on:
 
 jobs:
 
+  version:
+    runs-on: self-hosted
+    outputs:
+      version: ${{ steps.semver.outputs.version }}
+      released: ${{ steps.semver.outputs.version_type != 'none' && steps.semver.outputs.is_tagged != 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Conventional Commits: "!:"/BREAKING CHANGE -> major, feat -> minor,
+      # fix/perf -> patch, anything else -> no bump. Each commit bumps on its own.
+      - name: Compute version from commit history
+        id: semver
+        uses: paulhatch/semantic-version@v6
+        with:
+          tag_prefix: "v"
+          major_pattern: "/^[a-z]+(\\(.+\\))?!:|BREAKING CHANGE:/"
+          minor_pattern: "/^feat(\\(.+\\))?:/"
+          bump_each_commit: true
+          bump_each_commit_patch_pattern: "/^(fix|perf)(\\(.+\\))?:/"
+          search_commit_body: true
+
   build-and-test-backend:
     runs-on: self-hosted
     steps:
@@ -105,7 +128,7 @@ jobs:
           flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
 
   docker-backend:
-    needs: [build-and-test-backend]
+    needs: [build-and-test-backend, version]
     runs-on: self-hosted
     if: always() && !cancelled() && !failure()
     permissions:
@@ -129,6 +152,10 @@ jobs:
       - name: Build and push Backend Docker image
         run: |
           REPO_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          VERSION_TAG=""
+          if [ "${{ needs.version.outputs.released }}" = "true" ]; then
+            VERSION_TAG="--tag ghcr.io/${REPO_LOWER}/calendo-backend:${{ needs.version.outputs.version }}"
+          fi
           docker buildx build \
             --push \
             --cache-from type=registry,ref=ghcr.io/${REPO_LOWER}/calendo-backend:buildcache \
@@ -136,6 +163,7 @@ jobs:
             --build-arg BUILDKIT_INLINE_CACHE=1 \
             --tag ghcr.io/${REPO_LOWER}/calendo-backend:${{ github.sha }} \
             --tag ghcr.io/${REPO_LOWER}/calendo-backend:latest \
+            ${VERSION_TAG} \
             ./backend
 
       # - name: Keyless signing of Backend Docker image
@@ -146,7 +174,7 @@ jobs:
       #     cosign sign -y ghcr.io/${REPO_LOWER}/calendo-backend:latest
 
   docker-ical-importer:
-    needs: [build-and-test-ical-importer]
+    needs: [build-and-test-ical-importer, version]
     runs-on: self-hosted
     if: always() && !cancelled() && !failure()
     permissions:
@@ -170,6 +198,10 @@ jobs:
       - name: Build and push iCal Importer Docker image
         run: |
           REPO_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          VERSION_TAG=""
+          if [ "${{ needs.version.outputs.released }}" = "true" ]; then
+            VERSION_TAG="--tag ghcr.io/${REPO_LOWER}/calendo-ical-importer:${{ needs.version.outputs.version }}"
+          fi
           docker buildx build \
             --push \
             --cache-from type=registry,ref=ghcr.io/${REPO_LOWER}/calendo-ical-importer:buildcache \
@@ -177,6 +209,7 @@ jobs:
             --build-arg BUILDKIT_INLINE_CACHE=1 \
             --tag ghcr.io/${REPO_LOWER}/calendo-ical-importer:${{ github.sha }} \
             --tag ghcr.io/${REPO_LOWER}/calendo-ical-importer:latest \
+            ${VERSION_TAG} \
             ./ical-importer
 
       # - name: Keyless signing of iCal Importer Docker image
@@ -187,7 +220,7 @@ jobs:
       #     cosign sign -y ghcr.io/${REPO_LOWER}/calendo-ical-importer:latest
 
   docker-frontend:
-    needs: [build-and-test-frontend]
+    needs: [build-and-test-frontend, version]
     runs-on: self-hosted
     if: always() && !cancelled() && !failure()
     permissions:
@@ -211,6 +244,10 @@ jobs:
       - name: Build and push Frontend Docker image
         run: |
           REPO_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          VERSION_TAG=""
+          if [ "${{ needs.version.outputs.released }}" = "true" ]; then
+            VERSION_TAG="--tag ghcr.io/${REPO_LOWER}/calendo-frontend:${{ needs.version.outputs.version }}"
+          fi
           docker buildx build \
             --push \
             --cache-from type=registry,ref=ghcr.io/${REPO_LOWER}/calendo-frontend:buildcache \
@@ -218,6 +255,7 @@ jobs:
             --build-arg BUILDKIT_INLINE_CACHE=1 \
             --tag ghcr.io/${REPO_LOWER}/calendo-frontend:${{ github.sha }} \
             --tag ghcr.io/${REPO_LOWER}/calendo-frontend:latest \
+            ${VERSION_TAG} \
             ./frontend
 
       # - name: Keyless signing of Frontend Docker image
@@ -228,7 +266,7 @@ jobs:
       #     cosign sign -y ghcr.io/${REPO_LOWER}/calendo-frontend:latest
 
   docker-image-generator:
-    needs: [build-and-test-image-generator]
+    needs: [build-and-test-image-generator, version]
     runs-on: self-hosted
     if: always() && !cancelled() && !failure()
     permissions:
@@ -252,6 +290,10 @@ jobs:
       - name: Build and push Image Generator Docker image
         run: |
           REPO_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          VERSION_TAG=""
+          if [ "${{ needs.version.outputs.released }}" = "true" ]; then
+            VERSION_TAG="--tag ghcr.io/${REPO_LOWER}/calendo-image-generator:${{ needs.version.outputs.version }}"
+          fi
           docker buildx build \
             --push \
             --cache-from type=registry,ref=ghcr.io/${REPO_LOWER}/calendo-image-generator:buildcache \
@@ -259,6 +301,7 @@ jobs:
             --build-arg BUILDKIT_INLINE_CACHE=1 \
             --tag ghcr.io/${REPO_LOWER}/calendo-image-generator:${{ github.sha }} \
             --tag ghcr.io/${REPO_LOWER}/calendo-image-generator:latest \
+            ${VERSION_TAG} \
             ./image-generator
 
       # - name: Keyless signing of Image Generator Docker image
@@ -307,3 +350,18 @@ jobs:
             --set imageRegistry.password=${{ secrets.GHCR_PAT }} \
             --namespace hugo-calendo --create-namespace \
             --wait --timeout 15m
+
+  tag-release:
+    needs: [version, deploy]
+    if: needs.version.outputs.released == 'true' && !cancelled() && !failure()
+    runs-on: self-hosted
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create and push version tag
+        run: |
+          VERSION="${{ needs.version.outputs.version }}"
+          git tag "v${VERSION}" "${{ github.sha }}"
+          git push origin "v${VERSION}"
