@@ -22,12 +22,13 @@ export const calculateEventPositions = (events: Event[]): PositionedEvent[] => {
     eventsByPlanning.get(planningId)!.push(event);
   });
 
-  // Sort planning groups by the earliest event start time in each planning
-  const sortedPlanningIds = Array.from(eventsByPlanning.keys()).sort((a, b) => {
-    const earliestA = Math.min(...eventsByPlanning.get(a)!.map(e => new Date(e.start_time).getTime()));
-    const earliestB = Math.min(...eventsByPlanning.get(b)!.map(e => new Date(e.start_time).getTime()));
-    return earliestA - earliestB;
-  });
+  // Sort planning groups alphabetically by planning name (fallback to id)
+  const planningName = (planningId: string) =>
+    eventsByPlanning.get(planningId)!.find(e => e.planning?.name)?.planning?.name ?? planningId;
+  const sortedPlanningIds = Array.from(eventsByPlanning.keys()).sort((a, b) =>
+    planningName(a).localeCompare(planningName(b), undefined, { sensitivity: 'base', numeric: true }) ||
+    a.localeCompare(b)
+  );
 
   // Assign base column ranges for each planning
   const planningColumnMap = new Map<string, number>();
