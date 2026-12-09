@@ -261,7 +261,7 @@ cnpg:
     instances: 1
     primaryUpdateStrategy: unsupervised
   storage:
-    storageClass: "longhorn-single-replica"
+    storageClass: "local-path"
     size: 256Mi
   database:
     name: calendo
